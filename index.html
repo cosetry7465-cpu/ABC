@@ -1,0 +1,1710 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>銀髮樂活・體感音樂律動館（進階節奏版）</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Noto Sans TC 字體，提升長者閱讀清晰度 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #fdf8f0;
+      color: #2c241b;
+    }
+
+    /* 防黑屏關鍵：不可使用 display: none，改用固定定位與極小透明度維持瀏覽器持續解碼 */
+    #webcam {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      opacity: 0.001;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    /* 大按鈕立體按壓手感 */
+    .senior-btn {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.2s ease;
+    }
+    .senior-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    /* 浮動判定與鼓勵文字動畫 */
+    @keyframes popFade {
+      0% { transform: translate(-50%, 10px) scale(0.85); opacity: 0; }
+      20% { transform: translate(-50%, 0) scale(1.08); opacity: 1; }
+      80% { transform: translate(-50%, -10px) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -26px) scale(0.95); opacity: 0; }
+    }
+    .animate-feedback {
+      animation: popFade 1.5s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 隱藏的視訊元素（維持解碼不斷訊） -->
+  <video id="webcam" autoplay playsinline muted></video>
+
+  <!-- 頂部標題列 -->
+  <header class="bg-amber-900 text-amber-50 shadow-md px-4 py-3 sm:px-6">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="text-3xl sm:text-4xl" aria-hidden="true">🎵</span>
+        <div>
+          <h1 class="text-xl sm:text-3xl font-black tracking-wide">銀髮樂活・體感音樂律動館（進階節奏版）</h1>
+          <p class="text-amber-200 text-sm sm:text-base font-medium">輕觸、上舉、固定手勢，跟著溫和管弦樂一起律動</p>
+        </div>
+      </div>
+      <!-- 系統狀態標籤 -->
+      <div id="statusBadge" class="bg-amber-800/90 border border-amber-600 rounded-2xl px-4 py-2 text-sm sm:text-base font-bold text-amber-100 flex items-center gap-2">
+        <span id="statusDot" class="w-3 h-3 rounded-full bg-gray-400 inline-block"></span>
+        <span id="statusText">尚未開啟鏡頭</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 訊息提示條（取代 alert） -->
+  <div id="toastBanner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-stone-900 text-amber-50 px-6 py-3 rounded-2xl shadow-2xl border-2 border-amber-400 text-lg font-bold max-w-md text-center">
+    <span id="toastMessage"></span>
+  </div>
+
+  <!-- 主要內容區 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- 左側：互動畫面舞台 (8 欄) -->
+    <section class="lg:col-span-8 flex flex-col gap-4">
+      <div id="stageContainer" class="relative w-full aspect-[4/3] sm:aspect-video bg-stone-900 rounded-3xl overflow-hidden shadow-xl border-4 border-amber-200">
+        <!-- 主繪圖畫布 -->
+        <canvas id="outputCanvas" class="w-full h-full block"></canvas>
+
+        <!-- 未開鏡頭時的歡迎畫面 -->
+        <div id="welcomeOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-stone-800/95 to-stone-900/95 text-amber-50 p-6 text-center">
+          <div class="text-6xl mb-4">🌿</div>
+          <h2 class="text-2xl sm:text-3xl font-black mb-3">歡迎來到體感音樂律動館</h2>
+          <p class="text-lg sm:text-xl text-amber-200 max-w-lg leading-relaxed">
+            請先按下右側的「<span class="text-white font-bold">📷 開啟鏡頭</span>」調整座位角度，<br />
+            準備好再按下「<span class="text-emerald-300 font-bold">▶ 開始遊玩（開啟音樂）</span>」！
+          </p>
+        </div>
+
+        <!-- 預覽模式提示標籤 -->
+        <div id="previewBadge" class="hidden absolute top-4 left-4 bg-stone-900/85 text-amber-200 border-2 border-amber-400/70 px-4 py-2 rounded-2xl text-base sm:text-lg font-bold shadow-lg">
+          👀 預覽模式（靜音中）— 請調整好座位後按「開始遊玩」
+        </div>
+
+        <!-- 遊玩中即時動作引導文字 -->
+        <div id="guideBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-amber-950/85 text-amber-50 border-2 border-amber-300 px-5 py-2 rounded-2xl text-base sm:text-xl font-black shadow-xl text-center max-w-[92%]">
+          <span id="guideText">準備開始...</span>
+        </div>
+
+        <!-- 座椅起立角度即時顯示 -->
+        <div id="angleBadge" class="hidden absolute bottom-16 left-4 bg-stone-900/85 text-emerald-300 border-2 border-emerald-400 px-4 py-2 rounded-2xl text-lg sm:text-xl font-black shadow-lg">
+          膝蓋角度：<span id="angleValue">--°</span>
+        </div>
+
+        <!-- 演奏結算小卡（歌曲結束時顯示） -->
+        <div id="summaryOverlay" class="hidden absolute inset-0 bg-stone-950/85 backdrop-blur-sm flex items-center justify-center p-4 z-20">
+          <div class="bg-amber-50 text-stone-900 rounded-3xl p-6 sm:p-8 max-w-md w-full border-4 border-amber-400 shadow-2xl text-center">
+            <div class="text-5xl mb-2">🎉</div>
+            <h2 class="text-2xl sm:text-3xl font-black text-amber-900 mb-1">演奏圓滿完成！</h2>
+            <p class="text-base sm:text-lg text-stone-600 font-bold mb-5">曲目：舒緩田園協奏曲（01:30）</p>
+            <div class="grid grid-cols-3 gap-3 mb-6">
+              <div class="bg-emerald-100 border-2 border-emerald-400 rounded-2xl p-3">
+                <p class="text-sm font-bold text-emerald-800">準確完成</p>
+                <p id="sumHit" class="text-3xl font-black text-emerald-700">0</p>
+              </div>
+              <div class="bg-orange-100 border-2 border-orange-400 rounded-2xl p-3">
+                <p class="text-sm font-bold text-orange-800">過早</p>
+                <p id="sumEarly" class="text-3xl font-black text-orange-600">0</p>
+              </div>
+              <div class="bg-slate-200 border-2 border-slate-400 rounded-2xl p-3">
+                <p class="text-sm font-bold text-slate-700">過晚</p>
+                <p id="sumLate" class="text-3xl font-black text-slate-600">0</p>
+              </div>
+            </div>
+            <button id="replayBtn" class="senior-btn w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xl py-4 rounded-2xl shadow-lg">
+              🔁 再演奏一次
+            </button>
+          </div>
+        </div>
+
+        <!-- 浮動判定與鼓勵文字容器 -->
+        <div id="feedbackLayer" class="pointer-events-none absolute inset-0 overflow-hidden"></div>
+      </div>
+
+      <!-- 底部作業檢查開關與模型資訊列 -->
+      <div class="bg-white rounded-2xl p-4 shadow-md border-2 border-amber-200 flex flex-wrap items-center justify-between gap-4">
+        <label class="flex items-center gap-3 cursor-pointer select-none">
+          <input id="showSkeletonCheckbox" type="checkbox" checked class="w-7 h-7 accent-emerald-600 rounded-lg cursor-pointer" />
+          <span class="text-lg sm:text-xl font-bold text-stone-800">顯示骨架與信心值</span>
+        </label>
+        <div id="modelInfoText" class="text-sm sm:text-base font-bold text-stone-600 bg-amber-50 px-4 py-2 rounded-xl border border-amber-200">
+          偵測引擎：待命
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：長者友善控制面板 (4 欄) -->
+    <aside class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- 1. 完成次數（準確）、過早、過晚統計卡片 -->
+      <div class="bg-gradient-to-br from-amber-100 to-orange-100 rounded-3xl p-4 shadow-md border-2 border-amber-300 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <p class="text-lg font-black text-amber-900">節奏與動作統計</p>
+          <button id="resetScoreBtn" class="senior-btn bg-white hover:bg-amber-50 text-amber-900 border-2 border-amber-400 font-black text-base px-4 py-2 rounded-2xl shadow-sm">
+            🔄 歸零
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5 text-center">
+          <div class="bg-white/90 rounded-2xl p-2.5 border-2 border-emerald-300">
+            <p class="text-xs sm:text-sm font-bold text-emerald-800">完成（準確）</p>
+            <p id="hitDisplay" class="text-3xl sm:text-4xl font-black text-emerald-700 leading-tight">0</p>
+          </div>
+          <div class="bg-white/90 rounded-2xl p-2.5 border-2 border-orange-300">
+            <p class="text-xs sm:text-sm font-bold text-orange-800">過早</p>
+            <p id="earlyDisplay" class="text-3xl sm:text-4xl font-black text-orange-600 leading-tight">0</p>
+          </div>
+          <div class="bg-white/90 rounded-2xl p-2.5 border-2 border-slate-300">
+            <p class="text-xs sm:text-sm font-bold text-slate-700">過晚</p>
+            <p id="lateDisplay" class="text-3xl sm:text-4xl font-black text-slate-600 leading-tight">0</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 鏡頭與遊玩分離控制按鈕（核心流程） -->
+      <div class="bg-white rounded-3xl p-4 shadow-md border-2 border-amber-200 flex flex-col gap-3">
+        <button id="cameraBtn" class="senior-btn w-full bg-sky-700 hover:bg-sky-800 text-white font-black text-xl py-4 px-5 rounded-2xl shadow-lg flex items-center justify-center gap-2">
+          <span>📷 開啟鏡頭</span>
+        </button>
+
+        <button id="playBtn" disabled class="senior-btn w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-stone-300 disabled:text-stone-500 disabled:cursor-not-allowed text-white font-black text-xl py-4 px-5 rounded-2xl shadow-lg flex items-center justify-center gap-2">
+          <span>▶ 開始遊玩（開啟音樂）</span>
+        </button>
+      </div>
+
+      <!-- 3. 兩大互動模式切換 -->
+      <div class="bg-white rounded-3xl p-4 shadow-md border-2 border-amber-200 flex flex-col gap-3">
+        <h3 class="text-lg font-black text-stone-700">選擇互動模式</h3>
+        <div class="grid grid-cols-2 gap-3">
+          <button id="modeExerciseBtn" class="senior-btn py-3.5 px-3 rounded-2xl font-black text-lg border-2 bg-stone-100 text-stone-700 border-stone-300 hover:bg-amber-50">
+            🧘 運動模式
+          </button>
+          <button id="modeConductorBtn" class="senior-btn py-3.5 px-3 rounded-2xl font-black text-lg border-2 bg-amber-600 text-white border-amber-700 shadow-md">
+            🎼 指揮模式
+          </button>
+        </div>
+
+        <!-- 運動模式子選單 -->
+        <div id="exerciseMenu" class="hidden flex flex-col gap-2.5 mt-1">
+          <p class="text-base font-bold text-stone-600">舒緩體操菜單：</p>
+          <button data-ex="stretch" class="ex-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-emerald-600 text-white border-emerald-700">
+            1. 雙手伸展呼吸操
+          </button>
+          <button data-ex="swing" class="ex-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-amber-50 text-stone-800 border-amber-200 hover:bg-amber-100">
+            2. 養生平甩擺臂
+          </button>
+          <button data-ex="sitstand" class="ex-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-amber-50 text-stone-800 border-amber-200 hover:bg-amber-100">
+            3. 座椅起立練肌力
+          </button>
+        </div>
+
+        <!-- 指揮模式子選單 -->
+        <div id="conductorMenu" class="flex flex-col gap-2.5 mt-1">
+          <p class="text-base font-bold text-stone-600">行動難度分級：</p>
+          <button data-diff="micro" class="diff-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-amber-50 text-stone-800 border-amber-200 hover:bg-amber-100">
+            🖐 微動級（動動手指）
+          </button>
+          <button data-diff="standard" class="diff-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-emerald-600 text-white border-emerald-700">
+            🪑 標準級（坐姿揮手）
+          </button>
+          <button data-diff="active" class="diff-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-amber-50 text-stone-800 border-amber-200 hover:bg-amber-100">
+            🏃 活力級（全身律動）
+          </button>
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-sm text-stone-700 space-y-1 font-medium">
+            <p class="font-bold text-amber-900">音符圖示說明：</p>
+            <p>⭕ <b>一般音符</b>：變金色時輕觸圓圈</p>
+            <p>⬆️ <b>上舉音符</b>：手移入長方形並往上舉</p>
+            <p>🔄 <b>固定音符</b>：停留圓內等金色圓周繞滿一圈</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 柔美木管主奏樂器選單 -->
+      <div class="bg-white rounded-3xl p-4 shadow-md border-2 border-amber-200 flex flex-col gap-2.5">
+        <label for="instrumentSelect" class="text-lg font-black text-stone-700">🎷 主奏木管樂器</label>
+        <select id="instrumentSelect" class="w-full text-lg font-bold bg-amber-50 border-2 border-amber-300 rounded-2xl px-4 py-3 text-stone-800 focus:outline-none focus:border-emerald-600 cursor-pointer">
+          <option value="flute">長笛（Flute）— 清亮空靈</option>
+          <option value="clarinet">豎笛（Clarinet）— 圓潤溫暖</option>
+          <option value="oboe">雙簧管（Oboe）— 優雅抒情</option>
+        </select>
+        <p class="text-sm text-stone-500 font-medium">※ 開始遊玩後切換樂器可即時試聽音色</p>
+      </div>
+
+    </aside>
+  </main>
+
+  <script type="module">
+    import {
+      FilesetResolver,
+      PoseLandmarker,
+      HandLandmarker
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
+
+    // =========================================================================
+    // 一、常數與 COCO 17 關節點對應表
+    // =========================================================================
+    const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+    const POSE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+    const HAND_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+    const SONG_TITLE = "舒緩田園協奏曲";
+    const SONG_DURATION_SEC = 90; // 完整歌曲長度 90 秒
+    const LEAD_TIME_SEC = 2.5;    // 提前 2.5 秒預告
+    const EARLY_LIMIT_SEC = 1.3;  // 節拍前 1.3 秒內進入區域即判定過早
+    const HIT_EARLY_SEC = 0.35;   // 準確判定早限（節拍前 0.35 秒）
+    const HIT_LATE_SEC = 0.5;     // 準確判定晚限（節拍後 0.5 秒，超過即過晚）
+    const HOLD_DURATION_SEC = 1.6;// 固定音符圓周線繞滿一圈時間
+
+    const COCO_17_MAP = [
+      { id: 1,  mpIdx: 0,  name: "鼻子" },
+      { id: 2,  mpIdx: 2,  name: "左眼" },
+      { id: 3,  mpIdx: 5,  name: "右眼" },
+      { id: 4,  mpIdx: 7,  name: "左耳" },
+      { id: 5,  mpIdx: 8,  name: "右耳" },
+      { id: 6,  mpIdx: 11, name: "左肩" },
+      { id: 7,  mpIdx: 12, name: "右肩" },
+      { id: 8,  mpIdx: 13, name: "左肘" },
+      { id: 9,  mpIdx: 14, name: "右肘" },
+      { id: 10, mpIdx: 15, name: "左腕" },
+      { id: 11, mpIdx: 16, name: "右腕" },
+      { id: 12, mpIdx: 23, name: "左髖" },
+      { id: 13, mpIdx: 24, name: "右髖" },
+      { id: 14, mpIdx: 25, name: "左膝" },
+      { id: 15, mpIdx: 26, name: "右膝" },
+      { id: 16, mpIdx: 27, name: "左踝" },
+      { id: 17, mpIdx: 28, name: "右踝" }
+    ];
+
+    const COCO_CONNECTIONS = [
+      [0, 1], [0, 2], [1, 3], [2, 4],
+      [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
+      [5, 11], [6, 12], [11, 12],
+      [11, 13], [13, 15], [12, 14], [14, 16]
+    ];
+
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],
+      [0,17]
+    ];
+
+    const ENCOURAGEMENTS = [
+      "做得好！", "非常棒！", "很有活力喔！", "繼續保持！", "太優雅了！"
+    ];
+
+    // =========================================================================
+    // 二、柔美管弦樂與木管合成引擎（Web Audio API）
+    // =========================================================================
+    class GentleOrchestraAudio {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.isPlaying = false;
+        this.chordTimer = null;
+        this.chordIndex = 0;
+        this.instrument = "flute";
+
+        this.chords = [
+          { bass: 130.81, pad: [261.63, 329.63, 392.00, 493.88], melody: [523.25, 659.25, 783.99, 659.25] },
+          { bass: 110.00, pad: [220.00, 261.63, 329.63, 392.00], melody: [440.00, 523.25, 659.25, 587.33] },
+          { bass: 87.31,  pad: [174.61, 220.00, 261.63, 329.63], melody: [523.25, 587.33, 659.25, 523.25] },
+          { bass: 98.00,  pad: [196.00, 246.94, 293.66, 329.63], melody: [493.88, 587.33, 659.25, 783.99] }
+        ];
+        this.noteStep = 0;
+      }
+
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = 0.0;
+          this.masterGain.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === "suspended") {
+          this.ctx.resume();
+        }
+      }
+
+      startBGM() {
+        this.ensureContext();
+        if (this.isPlaying) return;
+        this.isPlaying = true;
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setTargetAtTime(0.82, now, 0.15);
+
+        this.playChord();
+        this.chordTimer = setInterval(() => {
+          if (this.isPlaying) this.playChord();
+        }, 2600);
+      }
+
+      stopBGM() {
+        this.isPlaying = false;
+        if (this.chordTimer) {
+          clearInterval(this.chordTimer);
+          this.chordTimer = null;
+        }
+        if (this.ctx && this.masterGain) {
+          const now = this.ctx.currentTime;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setTargetAtTime(0.0, now, 0.04);
+        }
+      }
+
+      playChord() {
+        if (!this.ctx || !this.isPlaying) return;
+        const now = this.ctx.currentTime;
+        const duration = 2.85;
+        const chord = this.chords[this.chordIndex % this.chords.length];
+        this.chordIndex++;
+
+        // 低音大提琴
+        const bassOsc = this.ctx.createOscillator();
+        const bassFilter = this.ctx.createBiquadFilter();
+        const bassGain = this.ctx.createGain();
+        bassOsc.type = "triangle";
+        bassOsc.frequency.value = chord.bass;
+        bassFilter.type = "lowpass";
+        bassFilter.frequency.value = 280;
+
+        bassGain.gain.setValueAtTime(0.001, now);
+        bassGain.gain.linearRampToValueAtTime(0.18, now + 0.5);
+        bassGain.gain.exponentialRampToValueAtTime(0.12, now + 2.0);
+        bassGain.gain.linearRampToValueAtTime(0.001, now + duration);
+
+        bassOsc.connect(bassFilter);
+        bassFilter.connect(bassGain);
+        bassGain.connect(this.masterGain);
+        bassOsc.start(now);
+        bassOsc.stop(now + duration + 0.05);
+
+        // 弦樂長音墊
+        chord.pad.forEach((freq) => {
+          [-4, 4].forEach((detuneCents) => {
+            const osc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            const gain = this.ctx.createGain();
+
+            osc.type = "sawtooth";
+            osc.frequency.value = freq;
+            osc.detune.value = detuneCents;
+
+            filter.type = "lowpass";
+            filter.frequency.value = 620;
+            filter.Q.value = 0.7;
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.025, now + 0.8);
+            gain.gain.setValueAtTime(0.023, now + 2.0);
+            gain.gain.linearRampToValueAtTime(0.001, now + duration);
+
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + duration + 0.05);
+          });
+        });
+      }
+
+      playWoodwindNote(customFreq = null) {
+        if (!this.isPlaying) return;
+        this.ensureContext();
+        const now = this.ctx.currentTime;
+        const chord = this.chords[(this.chordIndex - 1 + this.chords.length) % this.chords.length];
+        const freq = customFreq || chord.melody[this.noteStep % chord.melody.length];
+        this.noteStep++;
+
+        const duration = 0.95;
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        lfo.frequency.value = 5.2;
+
+        if (this.instrument === "flute") {
+          osc.type = "sine";
+          osc.frequency.value = freq * 1.5;
+          filter.type = "lowpass";
+          filter.frequency.value = 2400;
+          lfoGain.gain.value = 4.5;
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.24, now + 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.14, now + 0.45);
+          gain.gain.linearRampToValueAtTime(0.001, now + duration);
+        } else if (this.instrument === "clarinet") {
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          filter.type = "lowpass";
+          filter.frequency.value = 1150;
+          lfoGain.gain.value = 3.0;
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.28, now + 0.07);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + 0.5);
+          gain.gain.linearRampToValueAtTime(0.001, now + duration);
+        } else {
+          osc.type = "sawtooth";
+          osc.frequency.value = freq;
+          filter.type = "lowpass";
+          filter.frequency.value = 1350;
+          filter.Q.value = 2.2;
+          lfoGain.gain.value = 5.5;
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.15, now + 0.11);
+          gain.gain.exponentialRampToValueAtTime(0.10, now + 0.55);
+          gain.gain.linearRampToValueAtTime(0.001, now + duration);
+        }
+
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+
+        osc.start(now);
+        lfo.start(now);
+        osc.stop(now + duration + 0.05);
+        lfo.stop(now + duration + 0.05);
+      }
+
+      // 輕柔低沉木魚聲（用於「過早！」提示，不刺耳）
+      playSoftWoodblock() {
+        if (!this.isPlaying) return;
+        this.ensureContext();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(210, now + 0.12);
+
+        filter.type = "lowpass";
+        filter.frequency.value = 600;
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.22, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+    }
+
+    // =========================================================================
+    // 三、應用程式狀態與 DOM 參考
+    // =========================================================================
+    const videoEl = document.getElementById("webcam");
+    const canvasEl = document.getElementById("outputCanvas");
+    const ctx = canvasEl.getContext("2d");
+
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const welcomeOverlay = document.getElementById("welcomeOverlay");
+    const previewBadge = document.getElementById("previewBadge");
+    const guideBanner = document.getElementById("guideBanner");
+    const guideText = document.getElementById("guideText");
+    const angleBadge = document.getElementById("angleBadge");
+    const angleValue = document.getElementById("angleValue");
+    const summaryOverlay = document.getElementById("summaryOverlay");
+    const sumHit = document.getElementById("sumHit");
+    const sumEarly = document.getElementById("sumEarly");
+    const sumLate = document.getElementById("sumLate");
+    const replayBtn = document.getElementById("replayBtn");
+    const feedbackLayer = document.getElementById("feedbackLayer");
+    const showSkeletonCheckbox = document.getElementById("showSkeletonCheckbox");
+    const modelInfoText = document.getElementById("modelInfoText");
+
+    const hitDisplay = document.getElementById("hitDisplay");
+    const earlyDisplay = document.getElementById("earlyDisplay");
+    const lateDisplay = document.getElementById("lateDisplay");
+    const resetScoreBtn = document.getElementById("resetScoreBtn");
+    const cameraBtn = document.getElementById("cameraBtn");
+    const playBtn = document.getElementById("playBtn");
+    const modeExerciseBtn = document.getElementById("modeExerciseBtn");
+    const modeConductorBtn = document.getElementById("modeConductorBtn");
+    const exerciseMenu = document.getElementById("exerciseMenu");
+    const conductorMenu = document.getElementById("conductorMenu");
+    const instrumentSelect = document.getElementById("instrumentSelect");
+    const toastBanner = document.getElementById("toastBanner");
+    const toastMessage = document.getElementById("toastMessage");
+
+    const audio = new GentleOrchestraAudio();
+
+    const state = {
+      cameraOn: false,
+      isPlaying: false,
+      mode: "conductor",       // 預設開啟指揮模式，方便立即體驗三種新音符
+      exerciseType: "stretch", // stretch | swing | sitstand
+      difficulty: "standard",  // micro | standard | active
+
+      hitCount: 0,
+      earlyCount: 0,
+      lateCount: 0,
+      showSkeleton: true,
+
+      // MediaPipe 模型實例
+      visionFileset: null,
+      poseLandmarker: null,
+      handLandmarker: null,
+      poseDelegate: "",
+      handDelegate: "",
+      loadingHandModel: false,
+
+      // 防黑屏與嚴格遞增時間戳追蹤
+      lastVideoTime: -1,
+      lastTimestamp: 0,
+      lastPoseResult: null,
+      lastHandResult: null,
+
+      // 歌曲時間軸（秒）
+      songElapsed: 0,
+      lastFrameNow: 0,
+      songFinished: false,
+
+      // 運動模式狀態機
+      exPhase: "ready",
+      lastExTriggerTime: 0,
+      swingBaselineY: null,
+
+      // 指揮模式音符與粒子
+      notes: [],
+      nextNoteHitTime: 3.5,
+      noteCounter: 0,
+      prevPointMap: new Map(), // 追蹤上一幀手部 Y 座標以判斷向上舉起趨勢
+      particles: []
+    };
+
+    // =========================================================================
+    // 四、輔助工具（提示訊息、語音、角度計算、粒子與浮動回饋）
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg, duration = 3000) {
+      toastMessage.textContent = msg;
+      toastBanner.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastBanner.classList.add("hidden"), duration);
+    }
+
+    function updateStatus(text, colorClass) {
+      statusText.textContent = text;
+      statusDot.className = `w-3 h-3 rounded-full inline-block ${colorClass}`;
+    }
+
+    function updateStatsUI() {
+      hitDisplay.textContent = state.hitCount;
+      earlyDisplay.textContent = state.earlyCount;
+      lateDisplay.textContent = state.lateCount;
+    }
+
+    function formatTime(sec) {
+      const clamped = Math.max(0, Math.min(SONG_DURATION_SEC, Math.floor(sec)));
+      const m = String(Math.floor(clamped / 60)).padStart(2, "0");
+      const s = String(clamped % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function speakEncouragement(text) {
+      if (!state.isPlaying || !("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "zh-TW";
+        utter.rate = 0.95;
+        utter.pitch = 1.05;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    // 浮動文字回饋（支援完美金色、過早橘色、過晚紫灰色）
+    function showFloatingFeedback(text, colorClass = "text-amber-300", topPercent = 32) {
+      const el = document.createElement("div");
+      el.textContent = text;
+      el.style.top = `${topPercent}%`;
+      el.className = `animate-feedback absolute left-1/2 text-3xl sm:text-5xl font-black ${colorClass} drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)] whitespace-nowrap`;
+      feedbackLayer.appendChild(el);
+      setTimeout(() => el.remove(), 1550);
+    }
+
+    function spawnParticles(x, y, count = 24) {
+      const colors = ["#fde047", "#34d399", "#fbbf24", "#60a5fa", "#ffffff"];
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 2.2 + Math.random() * 4.5;
+        state.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.2,
+          size: 4 + Math.random() * 5,
+          alpha: 1,
+          color: colors[i % colors.length]
+        });
+      }
+    }
+
+    function recordHit(x, y, label = "✨ 完美！", withSpeech = false) {
+      state.hitCount += 1;
+      updateStatsUI();
+      audio.playWoodwindNote();
+      spawnParticles(x, y, 26);
+      showFloatingFeedback(label, "text-amber-300", 30);
+      if (withSpeech) {
+        const phrase = ENCOURAGEMENTS[state.hitCount % ENCOURAGEMENTS.length];
+        speakEncouragement(phrase);
+      }
+    }
+
+    function recordEarly() {
+      state.earlyCount += 1;
+      updateStatsUI();
+      audio.playSoftWoodblock();
+      showFloatingFeedback("過早！", "text-orange-400", 36);
+    }
+
+    function recordLate() {
+      state.lateCount += 1;
+      updateStatsUI();
+      showFloatingFeedback("過晚！", "text-slate-300", 42);
+    }
+
+    function calculateAngle(a, b, c) {
+      const abX = a.x - b.x;
+      const abY = a.y - b.y;
+      const cbX = c.x - b.x;
+      const cbY = c.y - b.y;
+      const dot = abX * cbX + abY * cbY;
+      const magAB = Math.hypot(abX, abY);
+      const magCB = Math.hypot(cbX, cbY);
+      if (magAB === 0 || magCB === 0) return 180;
+      const cosVal = Math.max(-1, Math.min(1, dot / (magAB * magCB)));
+      return (Math.acos(cosVal) * 180) / Math.PI;
+    }
+
+    // =========================================================================
+    // 五、MediaPipe 模型載入（優先 GPU，失敗自動降級 CPU）
+    // =========================================================================
+    async function ensureFileset() {
+      if (!state.visionFileset) {
+        state.visionFileset = await FilesetResolver.forVisionTasks(WASM_URL);
+      }
+      return state.visionFileset;
+    }
+
+    async function initPoseLandmarker() {
+      if (state.poseLandmarker) return state.poseLandmarker;
+      modelInfoText.textContent = "偵測引擎：載入全身姿勢模型中...";
+      const vision = await ensureFileset();
+      try {
+        state.poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: POSE_MODEL_URL, delegate: "GPU" },
+          runningMode: "VIDEO",
+          numPoses: 1
+        });
+        state.poseDelegate = "GPU";
+      } catch (gpuErr) {
+        console.warn("PoseLandmarker GPU 失敗，降級 CPU：", gpuErr);
+        state.poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: POSE_MODEL_URL, delegate: "CPU" },
+          runningMode: "VIDEO",
+          numPoses: 1
+        });
+        state.poseDelegate = "CPU";
+      }
+      updateModelInfoDisplay();
+      return state.poseLandmarker;
+    }
+
+    async function initHandLandmarkerOnDemand() {
+      if (state.handLandmarker || state.loadingHandModel) return state.handLandmarker;
+      state.loadingHandModel = true;
+      modelInfoText.textContent = "偵測引擎：按需載入手部 21 點模型中...";
+      try {
+        const vision = await ensureFileset();
+        try {
+          state.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "GPU" },
+            runningMode: "VIDEO",
+            numHands: 2
+          });
+          state.handDelegate = "GPU";
+        } catch (gpuErr) {
+          console.warn("HandLandmarker GPU 失敗，降級 CPU：", gpuErr);
+          state.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "CPU" },
+            runningMode: "VIDEO",
+            numHands: 2
+          });
+          state.handDelegate = "CPU";
+        }
+        updateModelInfoDisplay();
+      } catch (err) {
+        showToast("手部模型載入失敗，請檢查網路連線。");
+      } finally {
+        state.loadingHandModel = false;
+      }
+      return state.handLandmarker;
+    }
+
+    function isHandModeActive() {
+      return state.mode === "conductor" && state.difficulty === "micro";
+    }
+
+    function updateModelInfoDisplay() {
+      if (isHandModeActive()) {
+        modelInfoText.textContent = state.handLandmarker
+          ? `偵測引擎：手部 21 點（${state.handDelegate}）`
+          : "偵測引擎：手部模型準備中...";
+      } else {
+        modelInfoText.textContent = state.poseLandmarker
+          ? `偵測引擎：COCO 17 全身姿勢（${state.poseDelegate}）`
+          : "偵測引擎：待命";
+      }
+    }
+
+    // =========================================================================
+    // 六、鏡頭控制與「鏡頭／音樂分離」流程
+    // =========================================================================
+    async function toggleCamera() {
+      if (state.cameraOn) {
+        stopPlaying();
+        if (videoEl.srcObject) {
+          videoEl.srcObject.getTracks().forEach((t) => t.stop());
+          videoEl.srcObject = null;
+        }
+        state.cameraOn = false;
+        state.lastPoseResult = null;
+        state.lastHandResult = null;
+        welcomeOverlay.classList.remove("hidden");
+        previewBadge.classList.add("hidden");
+        angleBadge.classList.add("hidden");
+        summaryOverlay.classList.add("hidden");
+        cameraBtn.innerHTML = "<span>📷 開啟鏡頭</span>";
+        cameraBtn.className = "senior-btn w-full bg-sky-700 hover:bg-sky-800 text-white font-black text-xl py-4 px-5 rounded-2xl shadow-lg flex items-center justify-center gap-2";
+        playBtn.disabled = true;
+        updateStatus("尚未開啟鏡頭", "bg-gray-400");
+        return;
+      }
+
+      try {
+        updateStatus("正在開啟前鏡頭...", "bg-amber-400");
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        videoEl.srcObject = stream;
+        await videoEl.play();
+
+        state.cameraOn = true;
+        welcomeOverlay.classList.add("hidden");
+        previewBadge.classList.remove("hidden");
+        cameraBtn.innerHTML = "<span>📷 關閉鏡頭</span>";
+        cameraBtn.className = "senior-btn w-full bg-stone-600 hover:bg-stone-700 text-white font-black text-xl py-4 px-5 rounded-2xl shadow-lg flex items-center justify-center gap-2";
+        playBtn.disabled = false;
+        updateStatus("預覽模式（靜音中）", "bg-amber-400");
+
+        await initPoseLandmarker();
+        if (isHandModeActive()) {
+          await initHandLandmarkerOnDemand();
+        }
+      } catch (err) {
+        console.error(err);
+        updateStatus("鏡頭開啟失敗", "bg-red-500");
+        showToast("無法開啟前鏡頭，請確認瀏覽器已允許攝影機權限。", 4500);
+      }
+    }
+
+    function resetSongSession() {
+      state.songElapsed = 0;
+      state.songFinished = false;
+      state.notes = [];
+      state.nextNoteHitTime = 3.6; // 第一顆音符在 3.6 秒命中（1.1 秒時提前 2.5 秒出現）
+      state.noteCounter = 0;
+      state.exPhase = "ready";
+      state.swingBaselineY = null;
+      summaryOverlay.classList.add("hidden");
+    }
+
+    function startPlaying(resetSong = false) {
+      if (!state.cameraOn) return;
+      if (resetSong || state.songFinished) {
+        resetSongSession();
+      }
+      state.isPlaying = true;
+      state.lastFrameNow = performance.now();
+
+      previewBadge.classList.add("hidden");
+      guideBanner.classList.remove("hidden");
+      updateGuideBanner();
+
+      playBtn.innerHTML = "<span>⏸ 暫停遊玩（關閉音樂）</span>";
+      playBtn.className = "senior-btn w-full bg-rose-600 hover:bg-rose-700 text-white font-black text-xl py-4 px-5 rounded-2xl shadow-lg flex items-center justify-center gap-2";
+      updateStatus("遊玩中（音樂播放）", "bg-emerald-400");
+
+      audio.startBGM();
+    }
+
+    function stopPlaying() {
+      state.isPlaying = false;
+      audio.stopBGM();
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      guideBanner.classList.add("hidden");
+      angleBadge.classList.add("hidden");
+      if (state.cameraOn && !state.songFinished) {
+        previewBadge.classList.remove("hidden");
+        updateStatus("預覽模式（靜音中）", "bg-amber-400");
+      }
+      playBtn.innerHTML = "<span>▶ 開始遊玩（開啟音樂）</span>";
+      playBtn.className = "senior-btn w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-stone-300 disabled:text-stone-500 disabled:cursor-not-allowed text-white font-black text-xl py-4 px-5 rounded-2xl shadow-lg flex items-center justify-center gap-2";
+    }
+
+    function finishSong() {
+      state.songFinished = true;
+      stopPlaying();
+      sumHit.textContent = state.hitCount;
+      sumEarly.textContent = state.earlyCount;
+      sumLate.textContent = state.lateCount;
+      summaryOverlay.classList.remove("hidden");
+      updateStatus("演奏完成", "bg-amber-400");
+    }
+
+    function updateGuideBanner() {
+      if (!state.isPlaying) return;
+      angleBadge.classList.add("hidden");
+      if (state.mode === "exercise") {
+        if (state.exerciseType === "stretch") {
+          guideText.textContent = "雙手慢慢舉高過肩，再輕鬆放下";
+        } else if (state.exerciseType === "swing") {
+          guideText.textContent = "雙手在胸腹前輕鬆前後擺動";
+        } else {
+          guideText.textContent = "坐下（小於 115°）再慢慢站起（大於 155°）";
+          angleBadge.classList.remove("hidden");
+        }
+      } else {
+        if (state.difficulty === "micro") {
+          guideText.textContent = "🖐 微動級：輕動手指對應 輕觸 / 上舉 / 固定 音符";
+        } else if (state.difficulty === "standard") {
+          guideText.textContent = "🪑 標準級：等光環收縮變金色再出手，避免過早喔！";
+        } else {
+          guideText.textContent = "🏃 活力級：全身大範圍律動，挑戰三種進階音符！";
+        }
+      }
+    }
+
+    // =========================================================================
+    // 七、運動模式邏輯
+    // =========================================================================
+    function processExerciseLogic(poseLandmarks, w, h, now) {
+      if (!state.isPlaying || !poseLandmarks) return;
+
+      const lShoulder = poseLandmarks[11];
+      const rShoulder = poseLandmarks[12];
+      const lWrist = poseLandmarks[15];
+      const rWrist = poseLandmarks[16];
+      const lHip = poseLandmarks[23];
+      const lKnee = poseLandmarks[25];
+      const lAnkle = poseLandmarks[27];
+
+      if (state.exerciseType === "stretch") {
+        if (lWrist && rWrist && lShoulder && rShoulder) {
+          const handsUp = lWrist.y < lShoulder.y - 0.06 && rWrist.y < rShoulder.y - 0.06;
+          const handsDown = lWrist.y > lShoulder.y + 0.05 && rWrist.y > rShoulder.y + 0.05;
+          if (handsUp && state.exPhase !== "up") {
+            state.exPhase = "up";
+            guideText.textContent = "很棒！雙手舉高了，現在慢慢放下～";
+          } else if (handsDown && state.exPhase === "up" && now - state.lastExTriggerTime > 900) {
+            state.exPhase = "down";
+            state.lastExTriggerTime = now;
+            guideText.textContent = "雙手慢慢舉高過肩，再輕鬆放下";
+            recordHit(w * 0.5, h * 0.35, "✨ 完成！", true);
+          }
+        }
+      } else if (state.exerciseType === "swing") {
+        if (lWrist && rWrist && lShoulder && lHip) {
+          const avgWristY = (lWrist.y + rWrist.y) / 2;
+          const midTorsoY = (lShoulder.y + lHip.y) / 2;
+          if (state.swingBaselineY === null) state.swingBaselineY = midTorsoY;
+          const swingHigh = avgWristY < midTorsoY - 0.03;
+          const swingLow = avgWristY > midTorsoY + 0.04;
+          if (swingHigh && state.exPhase !== "high") {
+            state.exPhase = "high";
+          } else if (swingLow && state.exPhase === "high" && now - state.lastExTriggerTime > 700) {
+            state.exPhase = "low";
+            state.lastExTriggerTime = now;
+            recordHit(w * 0.5, h * 0.55, "✨ 完成！", true);
+          }
+        }
+      } else if (state.exerciseType === "sitstand") {
+        if (lHip && lKnee && lAnkle && (lKnee.visibility ?? 1) > 0.35) {
+          const angle = calculateAngle(lHip, lKnee, lAnkle);
+          angleValue.textContent = `${Math.round(angle)}°`;
+          if (angle < 115) {
+            state.exPhase = "sit";
+            guideText.textContent = "已坐穩！現在慢慢站起來～";
+          } else if (angle > 155 && state.exPhase === "sit" && now - state.lastExTriggerTime > 1000) {
+            state.exPhase = "stand";
+            state.lastExTriggerTime = now;
+            guideText.textContent = "站起來了！再慢慢坐下練習一次";
+            recordHit((1 - lKnee.x) * w, lKnee.y * h, "✨ 完成！", true);
+          }
+        } else {
+          angleValue.textContent = "請露出左腿";
+        }
+      }
+    }
+
+    // =========================================================================
+    // 八、指揮模式：三種音符生成、嚴格過早/過晚判定與繪製
+    // =========================================================================
+    function spawnNextConductorNote(hitTimeSec) {
+      // 輪流與隨機搭配三種音符：tap（一般圓圈）、lift（上舉長方形）、hold（固定圓圈）
+      const types = ["tap", "lift", "hold"];
+      const type = types[state.noteCounter % types.length];
+      state.noteCounter++;
+
+      let nx = 0.5, ny = 0.5;
+      if (state.difficulty === "micro") {
+        nx = 0.35 + Math.random() * 0.30;
+        ny = type === "lift" ? 0.52 + Math.random() * 0.14 : 0.56 + Math.random() * 0.18;
+      } else if (state.difficulty === "standard") {
+        const isLeft = Math.random() < 0.5;
+        nx = isLeft ? 0.22 + Math.random() * 0.16 : 0.62 + Math.random() * 0.16;
+        ny = type === "lift" ? 0.32 + Math.random() * 0.16 : 0.36 + Math.random() * 0.20;
+      } else {
+        const zone = Math.floor(Math.random() * 3);
+        if (zone === 0) {
+          nx = 0.28 + Math.random() * 0.44;
+          ny = 0.24 + Math.random() * 0.12;
+        } else if (zone === 1) {
+          nx = 0.14 + Math.random() * 0.15;
+          ny = 0.32 + Math.random() * 0.28;
+        } else {
+          nx = 0.71 + Math.random() * 0.15;
+          ny = 0.32 + Math.random() * 0.28;
+        }
+      }
+
+      state.notes.push({
+        type, // 'tap' | 'lift' | 'hold'
+        nx,
+        ny,
+        radius: type === "hold" ? 66 : 58,
+        rectW: 92,
+        rectH: 150,
+        hitTime: hitTimeSec,
+        holdStartElapsed: null, // 固定音符開始計時的歌曲時間
+        status: "active",       // active | holding | resolved
+        fadeAlpha: 1
+      });
+    }
+
+    function isPointInNote(pt, note, w, h) {
+      const tx = note.nx * w;
+      const ty = note.ny * h;
+      const tol = 22; // 長者友善容錯邊界
+      if (note.type === "lift") {
+        const halfW = note.rectW / 2 + tol;
+        const halfH = note.rectH / 2 + tol;
+        return Math.abs(pt.x - tx) <= halfW && Math.abs(pt.y - ty) <= halfH;
+      } else {
+        return Math.hypot(pt.x - tx, pt.y - ty) <= note.radius + tol;
+      }
+    }
+
+    function drawRoundedRect(x, y, width, height, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    function processConductorLogic(activePoints, w, h, nowMs) {
+      if (!state.isPlaying) return;
+
+      // 依歌曲時間軸提前 2.5 秒生成音符（最後 4 秒停止出新音符）
+      while (
+        state.nextNoteHitTime <= SONG_DURATION_SEC - 3.0 &&
+        state.songElapsed >= state.nextNoteHitTime - LEAD_TIME_SEC
+      ) {
+        spawnNextConductorNote(state.nextNoteHitTime);
+        // 固定音符後多留一點間距，讓長者從容換動作
+        const lastNote = state.notes[state.notes.length - 1];
+        state.nextNoteHitTime += lastNote.type === "hold" ? 4.4 : 3.2;
+      }
+
+      const remaining = [];
+      for (const note of state.notes) {
+        if (note.status === "resolved") continue;
+
+        const tx = note.nx * w;
+        const ty = note.ny * h;
+        const timeToHit = note.hitTime - state.songElapsed;
+
+        // 檢查有哪些感應點目前位於目標區域內
+        const insidePoints = activePoints.filter((pt) => isPointInNote(pt, note, w, h));
+        const hasPointInside = insidePoints.length > 0;
+
+        // 1. 狀態：正在進行「固定音符」繞圓倒數
+        if (note.status === "holding") {
+          if (!hasPointInside) {
+            // 中途移出圓圈：柔和提示「跑掉了」並結束
+            note.status = "resolved";
+            showFloatingFeedback("跑掉了～", "text-sky-300", 38);
+            continue;
+          }
+          const heldSec = state.songElapsed - note.holdStartElapsed;
+          const holdProgress = Math.min(1, heldSec / HOLD_DURATION_SEC);
+          if (holdProgress >= 1) {
+            note.status = "resolved";
+            recordHit(tx, ty, "✨ 固定完成！", false);
+            continue;
+          }
+          drawHoldNote(note, tx, ty, timeToHit, holdProgress);
+          remaining.push(note);
+          continue;
+        }
+
+        // 2. 過早判定（所有音符皆適用）：節拍前 1.3 秒內且尚未進入 0.35 秒準確窗口
+        if (timeToHit <= EARLY_LIMIT_SEC && timeToHit > HIT_EARLY_SEC) {
+          if (hasPointInside) {
+            note.status = "resolved";
+            recordEarly();
+            continue;
+          }
+        }
+
+        // 3. 準確判定窗口：-0.5 <= timeToHit <= 0.35
+        if (timeToHit <= HIT_EARLY_SEC && timeToHit >= -HIT_LATE_SEC) {
+          if (hasPointInside) {
+            if (note.type === "tap") {
+              note.status = "resolved";
+              recordHit(tx, ty, "✨ 完美！", false);
+              continue;
+            } else if (note.type === "lift") {
+              // 上舉音符：確認手在長方形上半部，或有明顯向上移動趨勢（dy < -2）
+              const lifted = insidePoints.some((pt) => pt.dy < -1.8 || pt.y <= ty + 10);
+              if (lifted) {
+                note.status = "resolved";
+                recordHit(tx, ty, "⬆️ 上舉完美！", false);
+                continue;
+              }
+            } else if (note.type === "hold") {
+              // 進入固定音符繞圓倒數
+              note.status = "holding";
+              note.holdStartElapsed = state.songElapsed;
+              audio.playWoodwindNote();
+              drawHoldNote(note, tx, ty, timeToHit, 0.02);
+              remaining.push(note);
+              continue;
+            }
+          }
+        }
+
+        // 4. 過晚判定：超過節拍時間 0.5 秒仍未到達指定位置
+        if (timeToHit < -HIT_LATE_SEC) {
+          note.status = "resolved";
+          recordLate();
+          continue;
+        }
+
+        // 5. 繪製尚未觸發的音符
+        if (note.type === "tap") {
+          drawTapNote(note, tx, ty, timeToHit);
+        } else if (note.type === "lift") {
+          drawLiftNote(note, tx, ty, timeToHit, nowMs);
+        } else {
+          drawHoldNote(note, tx, ty, timeToHit, 0);
+        }
+        remaining.push(note);
+      }
+
+      state.notes = remaining;
+    }
+
+    // (A) 繪製一般音符（輕觸圓圈）
+    function drawTapNote(note, tx, ty, timeToHit) {
+      const isHitWindow = timeToHit <= HIT_EARLY_SEC && timeToHit >= -HIT_LATE_SEC;
+      ctx.save();
+
+      // 外圍收縮預告光環
+      if (timeToHit > 0) {
+        const progress = Math.max(0, Math.min(1, timeToHit / LEAD_TIME_SEC));
+        const ringRadius = note.radius + progress * 90;
+        ctx.beginPath();
+        ctx.arc(tx, ty, ringRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = isHitWindow ? "rgba(250, 204, 21, 0.95)" : "rgba(125, 211, 252, 0.85)";
+        ctx.lineWidth = 6;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(tx, ty, note.radius, 0, Math.PI * 2);
+      ctx.fillStyle = isHitWindow ? "rgba(250, 204, 21, 0.45)" : "rgba(56, 189, 248, 0.28)";
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = isHitWindow ? "#fde047" : "#7dd3fc";
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 22px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(0,0,0,0.85)";
+      ctx.shadowBlur = 6;
+      ctx.fillText(isHitWindow ? "就是現在！" : "輕觸", tx, ty);
+      ctx.restore();
+    }
+
+    // (B) 繪製上舉音符（垂直往上的長方形 + 內部向上箭頭動畫）
+    function drawLiftNote(note, tx, ty, timeToHit, nowMs) {
+      const isHitWindow = timeToHit <= HIT_EARLY_SEC && timeToHit >= -HIT_LATE_SEC;
+      const rw = note.rectW;
+      const rh = note.rectH;
+      ctx.save();
+
+      // 外圍收縮預告方框
+      if (timeToHit > 0) {
+        const progress = Math.max(0, Math.min(1, timeToHit / LEAD_TIME_SEC));
+        const pad = progress * 75;
+        drawRoundedRect(tx - rw / 2 - pad, ty - rh / 2 - pad, rw + pad * 2, rh + pad * 2, 24);
+        ctx.strokeStyle = isHitWindow ? "rgba(250, 204, 21, 0.95)" : "rgba(52, 211, 153, 0.85)";
+        ctx.lineWidth = 6;
+        ctx.stroke();
+      }
+
+      // 主圓角長方形
+      drawRoundedRect(tx - rw / 2, ty - rh / 2, rw, rh, 22);
+      ctx.fillStyle = isHitWindow ? "rgba(250, 204, 21, 0.42)" : "rgba(16, 185, 129, 0.30)";
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = isHitWindow ? "#fde047" : "#34d399";
+      ctx.stroke();
+
+      // 內部向上浮動箭頭動畫
+      const bounce = ((nowMs / 18) % 24) - 12;
+      const arrowY = ty - 14 - bounce * 0.6;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(tx, arrowY + 26);
+      ctx.lineTo(tx, arrowY - 18);
+      ctx.moveTo(tx - 18, arrowY - 2);
+      ctx.lineTo(tx, arrowY - 20);
+      ctx.lineTo(tx + 18, arrowY - 2);
+      ctx.stroke();
+
+      // 標籤文字
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 20px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(0,0,0,0.85)";
+      ctx.shadowBlur = 6;
+      ctx.fillText(isHitWindow ? "往上舉！" : "準備上舉", tx, ty + rh / 2 - 24);
+      ctx.restore();
+    }
+
+    // (C) 繪製固定音符（大型雙層圓圈 + 順時針繞圓金色進度弧線）
+    function drawHoldNote(note, tx, ty, timeToHit, holdProgress) {
+      const isHitWindow = timeToHit <= HIT_EARLY_SEC && timeToHit >= -HIT_LATE_SEC;
+      const isHolding = note.status === "holding";
+      ctx.save();
+
+      // 未開始固定前的收縮預告光環
+      if (!isHolding && timeToHit > 0) {
+        const progress = Math.max(0, Math.min(1, timeToHit / LEAD_TIME_SEC));
+        const ringRadius = note.radius + progress * 90;
+        ctx.beginPath();
+        ctx.arc(tx, ty, ringRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = isHitWindow ? "rgba(250, 204, 21, 0.95)" : "rgba(192, 132, 252, 0.85)";
+        ctx.lineWidth = 6;
+        ctx.stroke();
+      }
+
+      // 外層圓圈
+      ctx.beginPath();
+      ctx.arc(tx, ty, note.radius, 0, Math.PI * 2);
+      ctx.fillStyle = isHolding
+        ? "rgba(250, 204, 21, 0.40)"
+        : isHitWindow
+          ? "rgba(250, 204, 21, 0.35)"
+          : "rgba(168, 85, 247, 0.28)";
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = isHolding || isHitWindow ? "#fde047" : "#c084fc";
+      ctx.stroke();
+
+      // 內層雙層裝飾圓
+      ctx.beginPath();
+      ctx.arc(tx, ty, note.radius - 13, 0, Math.PI * 2);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+      ctx.stroke();
+
+      // 圓周線順時針繞圓進度弧線（從正上方 -PI/2 開始）
+      if (holdProgress > 0) {
+        const startAngle = -Math.PI / 2;
+        const endAngle = startAngle + Math.PI * 2 * holdProgress;
+        ctx.beginPath();
+        ctx.arc(tx, ty, note.radius + 4, startAngle, endAngle);
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 11;
+        ctx.lineCap = "round";
+        ctx.shadowColor = "#fde047";
+        ctx.shadowBlur = 12;
+        ctx.stroke();
+      }
+
+      ctx.shadowColor = "rgba(0,0,0,0.85)";
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 21px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(isHolding ? "保持住！" : isHitWindow ? "固定住！" : "準備固定", tx, ty);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 九、畫布底部歌曲時間進度線
+    // =========================================================================
+    function drawSongProgressBar(w, h) {
+      if (!state.cameraOn) return;
+      const barH = 44;
+      const yTop = h - barH;
+      const padX = 20;
+      const progress = Math.max(0, Math.min(1, state.songElapsed / SONG_DURATION_SEC));
+
+      ctx.save();
+      // 半透明深色底帶，確保高對比清晰度
+      ctx.fillStyle = "rgba(18, 15, 12, 0.78)";
+      ctx.fillRect(0, yTop, w, barH);
+
+      const leftText = formatTime(state.songElapsed);
+      const rightText = `${formatTime(SONG_DURATION_SEC)}  ${SONG_TITLE}`;
+
+      ctx.font = "700 15px 'Noto Sans TC', sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fde68a";
+      ctx.textAlign = "left";
+      ctx.fillText(leftText, padX, yTop + barH / 2);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#fef3c7";
+      ctx.fillText(rightText, w - padX, yTop + barH / 2);
+
+      const leftW = ctx.measureText(leftText).width + 18;
+      const rightW = ctx.measureText(rightText).width + 18;
+      const trackX = padX + leftW;
+      const trackW = Math.max(60, w - padX * 2 - leftW - rightW);
+      const trackY = yTop + barH / 2;
+
+      // 軌道背景線
+      ctx.beginPath();
+      ctx.moveTo(trackX, trackY);
+      ctx.lineTo(trackX + trackW, trackY);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      ctx.lineWidth = 8;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      // 發光進度條
+      const fillEnd = trackX + trackW * progress;
+      ctx.beginPath();
+      ctx.moveTo(trackX, trackY);
+      ctx.lineTo(fillEnd, trackY);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 8;
+      ctx.lineCap = "round";
+      ctx.shadowColor = "#fde047";
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+
+      // 圓形進度指示點
+      ctx.beginPath();
+      ctx.arc(fillEnd, trackY, 9, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#f59e0b";
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 十、骨架、手部光點與粒子繪製
+    // =========================================================================
+    function drawCoco17Skeleton(landmarks, w, h) {
+      ctx.save();
+      ctx.lineWidth = 3.5;
+      for (const [i, j] of COCO_CONNECTIONS) {
+        const lmA = landmarks[COCO_17_MAP[i].mpIdx];
+        const lmB = landmarks[COCO_17_MAP[j].mpIdx];
+        if (!lmA || !lmB) continue;
+        const confA = lmA.visibility ?? 0;
+        const confB = lmB.visibility ?? 0;
+        ctx.strokeStyle = (confA >= 0.5 && confB >= 0.5) ? "#22c55e" : "#9ca3af";
+        ctx.beginPath();
+        ctx.moveTo((1 - lmA.x) * w, lmA.y * h);
+        ctx.lineTo((1 - lmB.x) * w, lmB.y * h);
+        ctx.stroke();
+      }
+
+      ctx.font = "700 13px 'Noto Sans TC', sans-serif";
+      ctx.textBaseline = "middle";
+      for (const item of COCO_17_MAP) {
+        const lm = landmarks[item.mpIdx];
+        if (!lm) continue;
+        const x = (1 - lm.x) * w;
+        const y = lm.y * h;
+        const conf = lm.visibility ?? 0;
+        const color = conf >= 0.5 ? "#22c55e" : "#9ca3af";
+
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        const label = `${item.id}.${item.name} (${conf.toFixed(2)})`;
+        ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+        const textW = ctx.measureText(label).width;
+        ctx.fillRect(x + 9, y - 10, textW + 8, 20);
+        ctx.fillStyle = color;
+        ctx.fillText(label, x + 13, y);
+      }
+      ctx.restore();
+    }
+
+    function drawHand21Skeleton(handsLandmarks, w, h) {
+      ctx.save();
+      for (const hand of handsLandmarks) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#22c55e";
+        for (const [i, j] of HAND_CONNECTIONS) {
+          const a = hand[i];
+          const b = hand[j];
+          ctx.beginPath();
+          ctx.moveTo((1 - a.x) * w, a.y * h);
+          ctx.lineTo((1 - b.x) * w, b.y * h);
+          ctx.stroke();
+        }
+        hand.forEach((lm, idx) => {
+          const x = (1 - lm.x) * w;
+          const y = lm.y * h;
+          ctx.beginPath();
+          ctx.arc(x, y, 5, 0, Math.PI * 2);
+          ctx.fillStyle = "#22c55e";
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        });
+      }
+      ctx.restore();
+    }
+
+    function drawGlowingPoints(points) {
+      ctx.save();
+      for (const pt of points) {
+        const grad = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, 22);
+        grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+        grad.addColorStop(0.4, "rgba(253, 224, 71, 0.85)");
+        grad.addColorStop(1, "rgba(253, 224, 71, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function updateAndDrawParticles() {
+      const next = [];
+      ctx.save();
+      for (const p of state.particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.08;
+        p.alpha -= 0.022;
+        if (p.alpha > 0) {
+          ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+          next.push(p);
+        }
+      }
+      ctx.restore();
+      state.particles = next;
+    }
+
+    // =========================================================================
+    // 十一、主迴圈（防黑屏規格：requestAnimationFrame 置頂 + 嚴格遞增時間戳）
+    // =========================================================================
+    function syncCanvasSize() {
+      const rect = canvasEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const rw = Math.round(rect.width);
+        const rh = Math.round(rect.height);
+        if (canvasEl.width !== rw || canvasEl.height !== rh) {
+          canvasEl.width = rw;
+          canvasEl.height = rh;
+        }
+      }
+    }
+
+    function renderLoop() {
+      requestAnimationFrame(renderLoop);
+
+      syncCanvasSize();
+      const w = canvasEl.width;
+      const h = canvasEl.height;
+      if (!w || !h) return;
+      if (!state.cameraOn || videoEl.readyState < 2) return;
+
+      const now = performance.now();
+
+      // 更新歌曲時間軸
+      if (state.isPlaying && !state.songFinished) {
+        const dtSec = Math.min(0.1, Math.max(0, (now - state.lastFrameNow) / 1000));
+        state.songElapsed += dtSec;
+        if (state.songElapsed >= SONG_DURATION_SEC) {
+          state.songElapsed = SONG_DURATION_SEC;
+          finishSong();
+        }
+      }
+      state.lastFrameNow = now;
+
+      // 1. 繪製左右鏡像視訊畫面
+      ctx.save();
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(videoEl, 0, 0, w, h);
+      ctx.restore();
+
+      // 2. 有新影格時才呼叫 detectForVideo，且時間戳嚴格遞增
+      if (videoEl.currentTime !== state.lastVideoTime) {
+        state.lastVideoTime = videoEl.currentTime;
+        const ts = now > state.lastTimestamp ? now : state.lastTimestamp + 1;
+        state.lastTimestamp = ts;
+
+        try {
+          if (isHandModeActive()) {
+            if (state.handLandmarker) {
+              state.lastHandResult = state.handLandmarker.detectForVideo(videoEl, ts);
+            }
+          } else {
+            if (state.poseLandmarker) {
+              state.lastPoseResult = state.poseLandmarker.detectForVideo(videoEl, ts);
+            }
+          }
+        } catch (err) {
+          console.warn("單幀偵測異常已略過：", err);
+        }
+      }
+
+      // 3. 蒐集感應光點（含垂直位移 dy）並繪製骨架
+      const activePoints = [];
+      const addTrackedPoint = (key, x, y) => {
+        const prevY = state.prevPointMap.get(key);
+        const dy = prevY !== undefined ? y - prevY : 0;
+        state.prevPointMap.set(key, y);
+        activePoints.push({ key, x, y, dy });
+      };
+
+      if (isHandModeActive()) {
+        const hands = state.lastHandResult?.landmarks || [];
+        if (state.showSkeleton && hands.length > 0) {
+          drawHand21Skeleton(hands, w, h);
+        }
+        hands.forEach((hand, hIdx) => {
+          [8, 12, 9].forEach((idx) => {
+            if (hand[idx]) {
+              addTrackedPoint(`h${hIdx}_${idx}`, (1 - hand[idx].x) * w, hand[idx].y * h);
+            }
+          });
+        });
+      } else {
+        const pose = state.lastPoseResult?.landmarks?.[0] || null;
+        if (pose) {
+          if (state.showSkeleton) {
+            drawCoco17Skeleton(pose, w, h);
+          }
+          [13, 14, 15, 16].forEach((idx) => {
+            if (pose[idx] && (pose[idx].visibility ?? 0) > 0.3) {
+              addTrackedPoint(`p_${idx}`, (1 - pose[idx].x) * w, pose[idx].y * h);
+            }
+          });
+
+          if (state.mode === "exercise") {
+            processExerciseLogic(pose, w, h, now);
+          }
+        }
+      }
+
+      // 4. 發光手部光點
+      drawGlowingPoints(activePoints);
+
+      // 5. 指揮模式音符與判定
+      if (state.mode === "conductor") {
+        processConductorLogic(activePoints, w, h, now);
+      }
+
+      // 6. 星光粒子與底部歌曲時間進度線
+      updateAndDrawParticles();
+      drawSongProgressBar(w, h);
+    }
+
+    // =========================================================================
+    // 十二、介面事件綁定
+    // =========================================================================
+    cameraBtn.addEventListener("click", toggleCamera);
+
+    playBtn.addEventListener("click", () => {
+      if (state.isPlaying) {
+        stopPlaying();
+      } else {
+        startPlaying(false);
+      }
+    });
+
+    replayBtn.addEventListener("click", () => {
+      state.hitCount = 0;
+      state.earlyCount = 0;
+      state.lateCount = 0;
+      updateStatsUI();
+      startPlaying(true);
+    });
+
+    resetScoreBtn.addEventListener("click", () => {
+      state.hitCount = 0;
+      state.earlyCount = 0;
+      state.lateCount = 0;
+      updateStatsUI();
+      showToast("統計數據已歸零！", 1800);
+    });
+
+    showSkeletonCheckbox.addEventListener("change", (e) => {
+      state.showSkeleton = e.target.checked;
+    });
+
+    function setMode(newMode) {
+      state.mode = newMode;
+      state.notes = [];
+      state.exPhase = "ready";
+
+      if (newMode === "exercise") {
+        modeExerciseBtn.className = "senior-btn py-3.5 px-3 rounded-2xl font-black text-lg border-2 bg-amber-600 text-white border-amber-700 shadow-md";
+        modeConductorBtn.className = "senior-btn py-3.5 px-3 rounded-2xl font-black text-lg border-2 bg-stone-100 text-stone-700 border-stone-300 hover:bg-amber-50";
+        exerciseMenu.classList.remove("hidden");
+        conductorMenu.classList.add("hidden");
+      } else {
+        modeConductorBtn.className = "senior-btn py-3.5 px-3 rounded-2xl font-black text-lg border-2 bg-amber-600 text-white border-amber-700 shadow-md";
+        modeExerciseBtn.className = "senior-btn py-3.5 px-3 rounded-2xl font-black text-lg border-2 bg-stone-100 text-stone-700 border-stone-300 hover:bg-amber-50";
+        conductorMenu.classList.remove("hidden");
+        exerciseMenu.classList.add("hidden");
+        if (state.difficulty === "micro" && state.cameraOn) {
+          initHandLandmarkerOnDemand();
+        }
+      }
+      updateModelInfoDisplay();
+      updateGuideBanner();
+    }
+
+    modeExerciseBtn.addEventListener("click", () => setMode("exercise"));
+    modeConductorBtn.addEventListener("click", () => setMode("conductor"));
+
+    document.querySelectorAll(".ex-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.exerciseType = btn.dataset.ex;
+        state.exPhase = "ready";
+        state.swingBaselineY = null;
+        document.querySelectorAll(".ex-btn").forEach((b) => {
+          const active = b === btn;
+          b.className = active
+            ? "ex-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-emerald-600 text-white border-emerald-700"
+            : "ex-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-amber-50 text-stone-800 border-amber-200 hover:bg-amber-100";
+        });
+        updateGuideBanner();
+      });
+    });
+
+    document.querySelectorAll(".diff-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        state.difficulty = btn.dataset.diff;
+        state.notes = [];
+        document.querySelectorAll(".diff-btn").forEach((b) => {
+          const active = b === btn;
+          b.className = active
+            ? "diff-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-emerald-600 text-white border-emerald-700"
+            : "diff-btn senior-btn text-left px-4 py-3 rounded-2xl font-bold text-lg border-2 bg-amber-50 text-stone-800 border-amber-200 hover:bg-amber-100";
+        });
+        if (state.difficulty === "micro" && state.cameraOn) {
+          await initHandLandmarkerOnDemand();
+        }
+        updateModelInfoDisplay();
+        updateGuideBanner();
+      });
+    });
+
+    instrumentSelect.addEventListener("change", (e) => {
+      audio.instrument = e.target.value;
+      if (state.isPlaying) {
+        audio.playWoodwindNote(523.25);
+      }
+    });
+
+    window.addEventListener("load", () => {
+      syncCanvasSize();
+      requestAnimationFrame(renderLoop);
+    });
+  </script>
+</body>
+</html>
