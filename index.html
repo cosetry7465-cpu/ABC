@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>銀髮樂活・體感音樂律動館</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #fdf8f0;
+      color: #2c241b;
+    }
+    .btn-senior {
+      font-size: 1.05rem;
+      font-weight: 700;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .btn-senior:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-6">
+  <div class="max-w-7xl mx-auto space-y-4">
+    <header class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl px-5 py-3 shadow-sm border border-stone-200">
+      <div>
+        <h1 class="text-xl md:text-2xl font-black text-stone-800">銀髮樂活・體感音樂律動館</h1>
+        <p class="text-xs md:text-sm text-stone-500">追蹤標準：MediaPipe Pose 33 點全身骨架（支援單側遮擋自動切換）</p>
+      </div>
+      <span class="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">
+        MediaPipe Pose 33 點全身骨架
+      </span>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- 左側：體感畫面與操作區 -->
+      <div class="lg:col-span-8 space-y-3">
+        <div class="bg-stone-900 text-stone-100 rounded-2xl p-4 shadow">
+          <p id="guideText" class="text-base md:text-lg font-bold text-amber-300">
+            請先點擊下方「開啟鏡頭」調整座位與視線，準備好再按「開始遊玩」！
+          </p>
+          <p id="exerciseHint" class="text-sm text-stone-300 mt-1"></p>
+        </div>
+
+        <div class="relative bg-stone-950 rounded-2xl overflow-hidden aspect-video flex items-center justify-center border border-stone-800">
+          <video id="videoEl" class="w-full h-full object-cover hidden" playsinline muted></video>
+          <canvas id="overlayCanvas" class="w-full h-full object-cover"></canvas>
+          <div id="statusToast" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-rose-600/95 text-white text-sm font-bold px-4 py-2 rounded-xl shadow-lg max-w-[90%] text-center"></div>
+        </div>
+
+        <div class="flex flex-wrap gap-3">
+          <button id="btnToggleCamera" type="button" class="btn-senior px-5 py-3 rounded-xl bg-sky-700 text-white">
+            開啟鏡頭
+          </button>
+          <button id="btnPlay" type="button" class="btn-senior px-5 py-3 rounded-xl bg-emerald-700 text-white">
+            ▶ 開始遊玩（開啟音樂）
+          </button>
+          <button id="btnResetStats" type="button" class="btn-senior px-4 py-3 rounded-xl bg-stone-200 text-stone-800 ml-auto">
+            歸零統計
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div class="bg-white rounded-xl p-3 border border-stone-200 text-center">
+            <div class="text-xs text-stone-500">完成（準確）</div>
+            <div id="statDone" class="text-2xl font-black text-emerald-700">0</div>
+          </div>
+          <div class="bg-white rounded-xl p-3 border border-stone-200 text-center">
+            <div class="text-xs text-stone-500">過早</div>
+            <div id="statEarly" class="text-2xl font-black text-amber-600">0</div>
+          </div>
+          <div class="bg-white rounded-xl p-3 border border-stone-200 text-center">
+            <div class="text-xs text-stone-500">過晚</div>
+            <div id="statLate" class="text-2xl font-black text-rose-600">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右側：模式、骨架與 OpenRouter 設定 -->
+      <div class="lg:col-span-4 space-y-4">
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm space-y-3">
+          <div class="flex gap-2">
+            <button id="btnModeConductor" type="button" class="btn-senior flex-1 py-3 px-3 rounded-xl bg-amber-600 text-white">
+              指揮律動模式
+            </button>
+            <button id="btnModeExercise" type="button" class="btn-senior flex-1 py-3 px-3 rounded-xl bg-stone-200 text-stone-800">
+              體能訓練模式
+            </button>
+          </div>
+
+          <div id="exercisePanel" class="hidden space-y-2 pt-1">
+            <label for="exerciseSelect" class="block text-sm font-bold text-stone-700">選擇體能動作</label>
+            <select id="exerciseSelect" class="w-full rounded-xl border border-stone-300 px-3 py-2 bg-white">
+              <option value="sitstand">坐站起身（雙腿自動偵測）</option>
+              <option value="stretch">雙手高舉伸展</option>
+              <option value="swing">胸前自然擺臂</option>
+            </select>
+          </div>
+
+          <div class="pt-2 border-t border-stone-100 space-y-2">
+            <label for="instrumentSelect" class="block text-sm font-bold text-stone-700">主奏木管樂器</label>
+            <select id="instrumentSelect" class="w-full rounded-xl border border-stone-300 px-3 py-2 bg-white">
+              <option value="flute">長笛（Flute）— 清亮空靈</option>
+              <option value="oboe">雙簧管（Oboe）— 溫暖柔和</option>
+              <option value="clarinet">單簧管（Clarinet）— 圓潤沉穩</option>
+            </select>
+          </div>
+
+          <label class="flex items-center gap-2 pt-2 text-sm font-bold text-stone-700 cursor-pointer">
+            <input id="showSkeletonCheckbox" type="checkbox" checked class="w-4 h-4 accent-amber-600" />
+            <span>顯示骨架與信心值（MediaPipe Pose 33 點全身骨架）</span>
+          </label>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-stone-800">OpenRouter API Key 設定</span>
+            <span id="keyStatusBadge" class="text-xs px-2 py-0.5 rounded bg-stone-100 text-stone-600">未儲存</span>
+          </div>
+
+          <div class="relative">
+            <input
+              id="apiKeyInput"
+              type="password"
+              placeholder="貼上 OpenRouter API Key"
+              class="w-full rounded-xl border border-stone-300 px-3 py-2 pr-16 text-sm"
+            />
+            <button id="btnToggleKeyVisibility" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-xs px-2 py-1 rounded bg-stone-100 text-stone-700">
+              顯示
+            </button>
+          </div>
+
+          <div>
+            <label for="modelSelect" class="block text-sm font-bold text-stone-700 mb-1">AI 模型選擇：</label>
+            <select id="modelSelect" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white">
+              <option value="google/gemma-4-31b-it:free" selected>google/gemma-4-31b-it:free（免費推薦）</option>
+              <option value="openrouter/free">openrouter/free（自動路由免費模型）</option>
+            </select>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button id="btnSaveKey" type="button" class="btn-senior px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm">
+              儲存 Key
+            </button>
+            <button id="btnClearKey" type="button" class="btn-senior px-3 py-2 rounded-xl bg-stone-200 text-stone-800 text-sm">
+              清除 Key
+            </button>
+            <button id="btnTestConn" type="button" class="btn-senior px-3 py-2 rounded-xl bg-sky-600 text-white text-sm ml-auto">
+              測試連線
+            </button>
+          </div>
+
+          <p class="text-xs text-stone-500">
+            金鑰僅儲存於本機瀏覽器（localStorage）中，不會上傳至 GitHub；建議於 OpenRouter 搭配 $0 客製化額度使用。
+          </p>
+
+          <button id="btnCoachTip" type="button" class="btn-senior w-full py-3 rounded-xl bg-amber-500 text-white">
+            取得 AI 暖心教練評語
+          </button>
+
+          <div id="aiFeedbackBox" class="hidden rounded-xl p-3 text-sm bg-amber-50 border border-amber-200 text-stone-800 whitespace-pre-line"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { PoseLandmarker, FilesetResolver, DrawingUtils } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+    const DEFAULT_MODEL = "google/gemma-4-31b-it:free";
+    const STORAGE_KEY = "openrouter_api_key_v1";
+    const STORAGE_MODEL = "openrouter_model_v1";
+
+    const state = {
+      mode: "conductor",
+      exerciseType: "sitstand",
+      exPhase: "down", // "down"（坐下/彎曲） -> "up"（站起/伸直）
+      cameraOn: false,
+      playing: false,
+      doneCount: 0,
+      earlyCount: 0,
+      lateCount: 0,
+      lastRepAt: 0,
+      poseLandmarker: null,
+      drawingUtils: null,
+      rafId: null,
+      stream: null,
+      audioCtx: null
+    };
+
+    const hints = {
+      sitstand: "提示：系統會自動偵測左右腿（左髖23-左膝25-左踝27 或 右髖24-右膝26-右踝28），單側被扶手擋住也能正常計算。",
+      stretch: "提示：雙手慢慢舉高超過肩膀，再輕鬆放下即完成一次。",
+      swing: "提示：雙手在胸前輕鬆前後擺動，維持自然呼吸即可觸發。"
+    };
+
+    const els = {
+      guideText: document.getElementById("guideText"),
+      exerciseHint: document.getElementById("exerciseHint"),
+      videoEl: document.getElementById("videoEl"),
+      overlayCanvas: document.getElementById("overlayCanvas"),
+      statusToast: document.getElementById("statusToast"),
+      btnToggleCamera: document.getElementById("btnToggleCamera"),
+      btnPlay: document.getElementById("btnPlay"),
+      btnResetStats: document.getElementById("btnResetStats"),
+      btnModeConductor: document.getElementById("btnModeConductor"),
+      btnModeExercise: document.getElementById("btnModeExercise"),
+      exercisePanel: document.getElementById("exercisePanel"),
+      exerciseSelect: document.getElementById("exerciseSelect"),
+      showSkeletonCheckbox: document.getElementById("showSkeletonCheckbox"),
+      apiKeyInput: document.getElementById("apiKeyInput"),
+      btnToggleKeyVisibility: document.getElementById("btnToggleKeyVisibility"),
+      modelSelect: document.getElementById("modelSelect"),
+      btnSaveKey: document.getElementById("btnSaveKey"),
+      btnClearKey: document.getElementById("btnClearKey"),
+      btnTestConn: document.getElementById("btnTestConn"),
+      btnCoachTip: document.getElementById("btnCoachTip"),
+      aiFeedbackBox: document.getElementById("aiFeedbackBox"),
+      keyStatusBadge: document.getElementById("keyStatusBadge"),
+      statDone: document.getElementById("statDone"),
+      statEarly: document.getElementById("statEarly"),
+      statLate: document.getElementById("statLate")
+    };
+
+    function showToast(msg) {
+      els.statusToast.textContent = msg;
+      els.statusToast.classList.remove("hidden");
+    }
+
+    function hideToast() {
+      els.statusToast.classList.add("hidden");
+    }
+
+    function updateGuideText() {
+      els.exerciseHint.textContent = hints[state.exerciseType] || "";
+      if (state.mode === "conductor") {
+        els.guideText.textContent = "指揮律動模式：跟隨節拍揮動雙臂，享受音樂律動。";
+      } else {
+        const nameMap = {
+          sitstand: "坐站起身（雙腿自動偵測）",
+          stretch: "雙手高舉伸展",
+          swing: "胸前自然擺臂"
+        };
+        els.guideText.textContent = `體能訓練模式 — 目前動作：${nameMap[state.exerciseType] || state.exerciseType}`;
+      }
+    }
+
+    function initStorageUI() {
+      const savedKey = localStorage.getItem(STORAGE_KEY) || "";
+      const savedModel = localStorage.getItem(STORAGE_MODEL) || DEFAULT_MODEL;
+      if (savedKey) {
+        els.apiKeyInput.value = savedKey;
+        els.keyStatusBadge.textContent = "已儲存金鑰";
+      }
+      if ([...els.modelSelect.options].some((o) => o.value === savedModel)) {
+        els.modelSelect.value = savedModel;
+      } else {
+        els.modelSelect.value = DEFAULT_MODEL;
+      }
+    }
+
+    function calcAngleDeg(a, b, c) {
+      if (!a || !b || !c) return null;
+      const v1x = a.x - b.x;
+      const v1y = a.y - b.y;
+      const v2x = c.x - b.x;
+      const v2y = c.y - b.y;
+      const dot = v1x * v2x + v1y * v2y;
+      const mag1 = Math.hypot(v1x, v1y);
+      const mag2 = Math.hypot(v2x, v2y);
+      if (mag1 < 1e-5 || mag2 < 1e-5) return null;
+      const cosVal = Math.max(-1, Math.min(1, dot / (mag1 * mag2)));
+      return (Math.acos(cosVal) * 180) / Math.PI;
+    }
+
+    /**
+     * 同時評估左腿（23-25-27）與右腿（24-26-28）的可見度與角度，
+     * 當左側被椅子扶手遮擋時，自動改用右側（或兩側皆清楚時取較可靠/平均角度）。
+     */
+    function getBestLegKneeAngle(landmarks) {
+      const minVis = 0.45;
+      const leftPts = [landmarks[23], landmarks[25], landmarks[27]];
+      const rightPts = [landmarks[24], landmarks[26], landmarks[28]];
+
+      const leftValid = leftPts.every((p) => p && (p.visibility ?? 1) >= minVis);
+      const rightValid = rightPts.every((p) => p && (p.visibility ?? 1) >= minVis);
+
+      const leftScore = leftPts.reduce((acc, p) => acc + (p?.visibility ?? 0), 0) / 3;
+      const rightScore = rightPts.reduce((acc, p) => acc + (p?.visibility ?? 0), 0) / 3;
+
+      const leftAngle = leftValid ? calcAngleDeg(leftPts[0], leftPts[1], leftPts[2]) : null;
+      const rightAngle = rightValid ? calcAngleDeg(rightPts[0], rightPts[1], rightPts[2]) : null;
+
+      if (leftAngle !== null && rightAngle !== null) {
+        return { angle: (leftAngle + rightAngle) / 2, side: "雙腿" };
+      }
+      if (rightAngle !== null) {
+        return { angle: rightAngle, side: "右腿" };
+      }
+      if (leftAngle !== null) {
+        return { angle: leftAngle, side: "左腿" };
+      }
+
+      // 備援：即使 visibility 略低於門檻，仍嘗試抓較高者避免完全卡住
+      if (rightScore >= leftScore) {
+        return { angle: calcAngleDeg(rightPts[0], rightPts[1], rightPts[2]), side: "右腿(低信心)" };
+      }
+      return { angle: calcAngleDeg(leftPts[0], leftPts[1], leftPts[2]), side: "左腿(低信心)" };
+    }
+
+    function recordRep() {
+      const now = performance.now();
+      if (now - state.lastRepAt < 700) return; // 防抖動
+      state.lastRepAt = now;
+      state.doneCount += 1;
+      els.statDone.textContent = String(state.doneCount);
+    }
+
+    function evaluateExercise(landmarks) {
+      if (!state.playing || state.mode !== "exercise" || !landmarks) return;
+
+      if (state.exerciseType === "sitstand") {
+        const { angle } = getBestLegKneeAngle(landmarks);
+        if (angle === null) return;
+
+        // 坐姿膝蓋彎曲角度較小（< 120°），站起伸直角度較大（> 155°）
+        if (state.exPhase === "down" && angle < 120) {
+          state.exPhase = "up";
+        } else if (state.exPhase === "up" && angle > 155) {
+          state.exPhase = "down";
+          recordRep();
+        }
+      } else if (state.exerciseType === "stretch") {
+        const lw = landmarks[15];
+        const rw = landmarks[16];
+        const ls = landmarks[11];
+        const rs = landmarks[12];
+        if (!lw || !rw || !ls || !rs) return;
+        const avgShoulderY = (ls.y + rs.y) / 2;
+        const avgWristY = (lw.y + rw.y) / 2; // 畫面座標 y 越小越高
+        if (state.exPhase === "down" && avgWristY < avgShoulderY - 0.14) {
+          state.exPhase = "up";
+        } else if (state.exPhase === "up" && avgWristY > avgShoulderY + 0.02) {
+          state.exPhase = "down";
+          recordRep();
+        }
+      } else if (state.exerciseType === "swing") {
+        const lw = landmarks[15];
+        const rw = landmarks[16];
+        if (!lw || !rw) return;
+        const avgWristX = (lw.x + rw.x) / 2;
+        if (state.exPhase === "down" && avgWristX < 0.42) {
+          state.exPhase = "up";
+        } else if (state.exPhase === "up" && avgWristX > 0.58) {
+          state.exPhase = "down";
+          recordRep();
+        }
+      }
+    }
+
+    async function ensureActiveModel() {
+      if (state.poseLandmarker) return state.poseLandmarker;
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      state.poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numPoses: 1
+      });
+      const ctx = els.overlayCanvas.getContext("2d");
+      state.drawingUtils = new DrawingUtils(ctx);
+      return state.poseLandmarker;
+    }
+
+    async function toggleCamera() {
+      if (state.cameraOn) {
+        state.cameraOn = false;
+        if (state.rafId) cancelAnimationFrame(state.rafId);
+        if (state.stream) {
+          state.stream.getTracks().forEach((t) => t.stop());
+          state.stream = null;
+        }
+        els.videoEl.classList.add("hidden");
+        els.btnToggleCamera.textContent = "開啟鏡頭";
+        return;
+      }
+
+      try {
+        hideToast();
+        await ensureActiveModel();
+        state.stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 1280, height: 720, facingMode: "user" },
+          audio: false
+        });
+        els.videoEl.srcObject = state.stream;
+        await els.videoEl.play();
+        els.videoEl.classList.remove("hidden");
+        els.cameraOn = true;
+        els.btnToggleCamera.textContent = "關閉鏡頭";
+        renderLoop();
+      } catch (err) {
+        showToast(`無法開啟鏡頭：${err?.message || err}`);
+      }
+    }
+
+    function renderLoop() {
+      if (!state.cameraOn) return;
+      const video = els.videoEl;
+      const canvas = els.overlayCanvas;
+      const ctx = canvas.getContext("2d");
+
+      if (video.readyState >= 2) {
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const results = state.poseLandmarker.detectForVideo(video, performance.now());
+        const landmarks = results?.landmarks?.[0];
+
+        if (landmarks) {
+          if (els.showSkeletonCheckbox.checked && state.drawingUtils) {
+            state.drawingUtils.drawConnectors(landmarks, PoseLandmarker.POSE_CONNECTIONS, {
+              color: "#fbbf24",
+              lineWidth: 3
+            });
+            state.drawingUtils.drawLandmarks(landmarks, {
+              color: "#34d399",
+              radius: 4
+            });
+          }
+          evaluateExercise(landmarks);
+        }
+      }
+
+      state.rafId = requestAnimationFrame(renderLoop);
+    }
+
+    async function callOpenRouter(promptText) {
+      const apiKey = (els.apiKeyInput.value || localStorage.getItem(STORAGE_KEY) || "").trim();
+      const model = (els.modelSelect.value || DEFAULT_MODEL).trim();
+
+      if (!apiKey) {
+        throw new Error("請先輸入並儲存 OpenRouter API Key。");
+      }
+
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`,
+          "HTTP-Referer": window.location.origin,
+          "X-Title": "Silver Rhythm Studio"
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "user", content: promptText }]
+        })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}: ${JSON.stringify(data)}`);
+      }
+      return data?.choices?.[0]?.message?.content || "連線成功，但未收到文字回覆。";
+    }
+
+    // 事件繫結
+    els.btnToggleCamera.addEventListener("click", toggleCamera);
+
+    els.btnPlay.addEventListener("click", async () => {
+      if (!state.audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        state.audioCtx = new AudioCtx();
+      }
+      if (state.audioCtx.state === "suspended") {
+        await state.audioCtx.resume();
+      }
+      state.playing = !state.playing;
+      els.btnPlay.textContent = state.playing ? "⏸ 暫停遊玩" : "▶ 開始遊玩（開啟音樂）";
+    });
+
+    els.btnResetStats.addEventListener("click", () => {
+      state.doneCount = 0;
+      state.earlyCount = 0;
+      state.lateCount = 0;
+      state.exPhase = "down";
+      els.statDone.textContent = "0";
+      els.statEarly.textContent = "0";
+      els.statLate.textContent = "0";
+    });
+
+    els.btnModeConductor.addEventListener("click", () => {
+      state.mode = "conductor";
+      els.btnModeConductor.className = "btn-senior flex-1 py-3 px-3 rounded-xl bg-amber-600 text-white";
+      els.btnModeExercise.className = "btn-senior flex-1 py-3 px-3 rounded-xl bg-stone-200 text-stone-800";
+      els.exercisePanel.classList.add("hidden");
+      updateGuideText();
+    });
+
+    els.btnModeExercise.addEventListener("click", async () => {
+      state.mode = "exercise";
+      state.exPhase = "down";
+      els.btnModeExercise.className = "btn-senior flex-1 py-3 px-3 rounded-xl bg-amber-600 text-white";
+      els.btnModeConductor.className = "btn-senior flex-1 py-3 px-3 rounded-xl bg-stone-200 text-stone-800";
+      els.exercisePanel.classList.remove("hidden");
+      updateGuideText();
+      if (state.cameraOn) await ensureActiveModel();
+    });
+
+    els.exerciseSelect.addEventListener("change", () => {
+      state.exerciseType = els.exerciseSelect.value;
+      state.exPhase = "down";
+      updateGuideText();
+    });
+
+    els.btnToggleKeyVisibility.addEventListener("click", () => {
+      const isPwd = els.apiKeyInput.type === "password";
+      els.apiKeyInput.type = isPwd ? "text" : "password";
+      els.btnToggleKeyVisibility.textContent = isPwd ? "隱藏" : "顯示";
+    });
+
+    els.btnSaveKey.addEventListener("click", () => {
+      const k = els.apiKeyInput.value.trim();
+      const m = els.modelSelect.value.trim() || DEFAULT_MODEL;
+      if (!k) {
+        showToast("請先輸入 API Key 再儲存。");
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY, k);
+      localStorage.setItem(STORAGE_MODEL, m);
+      els.keyStatusBadge.textContent = "已儲存金鑰";
+      hideToast();
+    });
+
+    els.btnClearKey.addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      els.apiKeyInput.value = "";
+      els.keyStatusBadge.textContent = "已清除";
+    });
+
+    els.modelSelect.addEventListener("change", () => {
+      localStorage.setItem(STORAGE_MODEL, els.modelSelect.value);
+    });
+
+    els.btnTestConn.addEventListener("click", async () => {
+      hideToast();
+      els.aiFeedbackBox.classList.remove("hidden");
+      els.aiFeedbackBox.textContent = "測試連線中...";
+      try {
+        const reply = await callOpenRouter("請用繁體中文簡短回覆：連線正常。");
+        els.aiFeedbackBox.textContent = `連線成功！模型：${els.modelSelect.value}\n回覆：${reply}`;
+      } catch (err) {
+        const msg = err?.message || String(err);
+        showToast(`連線失敗：${msg}`);
+        els.aiFeedbackBox.textContent = `⚠️ 連線失敗，請檢查 API Key、模型或額度。\n（${msg}）`;
+      }
+    });
+
+    els.btnCoachTip.addEventListener("click", async () => {
+      hideToast();
+      els.aiFeedbackBox.classList.remove("hidden");
+      els.aiFeedbackBox.textContent = "AI 教練正在生成暖心評語...";
+      try {
+        const prompt = `你是親切的銀髮族體感律動教練。長者剛完成 ${state.doneCount} 次有效動作（過早 ${state.earlyCount} 次、過晚 ${state.lateCount} 次）。請用繁體中文給一段 60 字以內的溫暖鼓勵與安全提醒。`;
+        const reply = await callOpenRouter(prompt);
+        els.aiFeedbackBox.textContent = reply;
+      } catch (err) {
+        const msg = err?.message || String(err);
+        showToast(`連線失敗：${msg}`);
+        els.aiFeedbackBox.textContent = `⚠️ 無法取得 AI 評語。\n（${msg}）`;
+      }
+    });
+
+    initStorageUI();
+    updateGuideText();
+  </script>
+</body>
+</html>
